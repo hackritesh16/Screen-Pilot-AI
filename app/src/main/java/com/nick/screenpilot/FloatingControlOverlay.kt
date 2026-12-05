@@ -66,13 +66,17 @@ class FloatingControlOverlay(
     private val refreshTask = object : Runnable {
         override fun run() {
             if (!attached) return
-            val armed = RuntimeState.autoArmed.value
-            toggle.text = if (armed) "AI ON" else "AI OFF"
-            toggle.background = rounded(
-                if (armed) Color.rgb(11, 127, 106) else Color.rgb(90, 101, 122), 18)
-            detail.text = if (RuntimeState.detection.value != null) "RED\nFOUND" else "RED\nONLY"
+            refreshState()
             handler.postDelayed(this, 500L)
         }
+    }
+
+    private fun refreshState() {
+        val armed = RuntimeState.autoArmed.value
+        toggle.text = if (armed) "AI ON" else "AI OFF"
+        toggle.background = rounded(
+            if (armed) Color.rgb(11, 127, 106) else Color.rgb(90, 101, 122), 18)
+        detail.text = if (RuntimeState.detection.value != null) "RED\nFOUND" else "RED\nONLY"
     }
 
     init {
@@ -112,7 +116,6 @@ class FloatingControlOverlay(
                     MotionEvent.ACTION_UP -> {
                         if (!dragging) {
                             v.performClick()
-                            setExpanded(!expanded)
                         }
                         return true
                     }
@@ -133,7 +136,7 @@ class FloatingControlOverlay(
                 RuntimeState.status.value = "Start capture and enable Accessibility first"
                 detail.text = "NO\nACCESS"
             }
-            refreshTask.run()
+            refreshState()
         }
         stopButton.setOnClickListener {
             RuntimeState.disarm()
