@@ -147,8 +147,8 @@ private fun ScreenPilotScreen(
             Text("Accessibility: " + if (access) "Connected" else "Not connected",
                 color = Color.LightGray)
             Text("Red-region signal: " + (red?.let {
-                "x=" + "%.2f".format(it.x) + " y=" + "%.2f".format(it.y)
-                    + " strength=" + "%.2f".format(it.signal)
+                "x=" + "%.2f".format(it.x) + " y=" + "%.2f".format(it.y) +
+                    " strength=" + "%.2f".format(it.signal)
             } ?: "None"), color = Color.LightGray)
             Text("Gesture: " + lastGesture, color = Color.LightGray)
         }
