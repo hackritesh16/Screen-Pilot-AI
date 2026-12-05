@@ -174,7 +174,7 @@ private fun ScreenPilotScreen(
                     Text("STOP ALL")
                 }
             }
-            Text("Screen consent required every session. A notification and optional floating STOP button remain available.",
+            Text("Screen consent required each session. Floating SP bubble appears while observing: tap to expand AI ON/OFF and STOP; drag to reposition.",
                 style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
         }
 
@@ -198,7 +198,7 @@ private fun ScreenPilotScreen(
                         "Start capture and enable accessibility first"
                 })
             }
-            Text("This version detects red pixels only; it does NOT reliably recognize enemies or learn automatically.",
+            Text("No trained enemy model is installed. Red pixels cannot identify enemies or aim accurately. Floating SP icon: tap for AI ON/OFF + STOP.",
                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFCBBF))
             Spacer(Modifier.height(8.dp))
             Text("Camera-swipe sensitivity " + "%.2f".format(sensitivity))
@@ -267,7 +267,12 @@ private fun GlassCard(content: @Composable ColumnScope.() -> Unit) {
             .background(Color(0xB51A2A43), RoundedCornerShape(22.dp))
             .border(BorderStroke(1.dp, Color(0x4475DDFE)),
                 RoundedCornerShape(22.dp))
-            .padding(16.dp),
-        content = content
-    )
+            .padding(16.dp)
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides Color(0xFFF0F6FF)
+        ) {
+            content()
+        }
+    }
 }

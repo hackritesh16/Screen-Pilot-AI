@@ -10,11 +10,8 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.*
-import android.provider.Settings
 import android.util.DisplayMetrics
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.TextView
 
 /** MediaProjection requires foreground service and fresh screen consent each session. */
 class ScreenCaptureService : Service() {
@@ -33,7 +30,7 @@ class ScreenCaptureService : Service() {
     private var reader: ImageReader? = null
     private var workThread: HandlerThread? = null
     private var workHandler: Handler? = null
-    private var overlay: TextView? = null
+    private var floating: FloatingControlOverlay? = null
     private var isStopping = false
     private var capturedAspect = 0f
 
@@ -63,17 +60,20 @@ class ScreenCaptureService : Service() {
                 override fun onCapturedContentResize(width: Int, height: Int) {
                     if (active && width > 0 && height > 0) {
                         val newAspect = width.toFloat() / height
+                        resizeCapture(width, height)
                         if (capturedAspect > 0f && kotlin.math.abs(newAspect - capturedAspect) > 0.15f) {
                             RuntimeState.disarm()
-                            RuntimeState.status.value = "Content resized: restart capture and recalibrate"
+                            RuntimeState.status.value = "Rotation detected: check HUD calibration, then arm again"
                         }
+                        capturedAspect = newAspect
                     }
                 }
             }, Handler(Looper.getMainLooper()))
             openCapture()
             active = true
             RuntimeState.status.value = "Observing screen"
-            showStopOverlayIfAllowed()
+            floating = FloatingControlOverlay(this) { shutdown(); stopSelf() }
+            floating?.show()
         } catch (e: Exception) {
             RuntimeState.status.value = "Capture error: " + e.javaClass.simpleName + ": " + e.message
             shutdown(); stopSelf()
@@ -89,25 +89,54 @@ class ScreenCaptureService : Service() {
         val scale = (640f / dm.widthPixels).coerceAtMost(1f)
         val w = (dm.widthPixels * scale).toInt().coerceAtLeast(16)
         val h = (dm.heightPixels * scale).toInt().coerceAtLeast(16)
-        reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         workThread = HandlerThread("ScreenPilotVision").apply { start() }
         workHandler = Handler(workThread!!.looper)
-        reader?.setOnImageAvailableListener({ source ->
-            val frame = try { source.acquireLatestImage() } catch (_: Exception) { null }
-            if (frame != null) try {
-                val p = frame.planes.first()
-                val red = RedRegionDetector.detect(p.buffer, frame.width, frame.height, p.rowStride, p.pixelStride)
-                RuntimeState.frames.value += 1
-                RuntimeState.detection.value = red
-                AgentEngine.onFrame(red)
-                if (RuntimeState.recording.value) TrainingRecorder.capture(this, frame, red)
-            } catch (e: Exception) {
-                RuntimeState.status.value = "Frame issue: " + e.javaClass.simpleName
-            } finally { frame.close() }
-        }, workHandler)
+        reader = makeReader(w, h)
         virtualDisplay = projection?.createVirtualDisplay("ScreenPilotFrame",
             w, h, dm.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
             reader!!.surface, null, workHandler)
+    }
+
+    private fun makeReader(w: Int, h: Int): ImageReader {
+        return ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2).also { source ->
+            source.setOnImageAvailableListener({ input ->
+                val frame = try { input.acquireLatestImage() } catch (_: Exception) { null }
+                if (frame != null) try {
+                    val p = frame.planes.first()
+                    val red = RedRegionDetector.detect(
+                        p.buffer, frame.width, frame.height, p.rowStride, p.pixelStride)
+                    RuntimeState.frames.value += 1
+                    RuntimeState.detection.value = red
+                    AgentEngine.onFrame(red)
+                    if (RuntimeState.recording.value) TrainingRecorder.capture(this, frame, red)
+                } catch (e: Exception) {
+                    RuntimeState.status.value = "Frame issue: " + e.javaClass.simpleName
+                } finally { frame.close() }
+            }, workHandler)
+        }
+    }
+
+    /** Resize the existing virtual display on game landscape transitions (API 34+: a token
+     * cannot call createVirtualDisplay twice). Disarm on rotation until HUD is rechecked. */
+    private fun resizeCapture(contentW: Int, contentH: Int) {
+        if (contentW < 16 || contentH < 16 || isStopping) return
+        val scale = (640f / contentW).coerceAtMost(1f)
+        val newW = (contentW * scale).toInt().coerceAtLeast(16)
+        val newH = (contentH * scale).toInt().coerceAtLeast(16)
+        if (reader?.width == newW && reader?.height == newH) return
+        val existing = virtualDisplay ?: return
+        try {
+            val updated = makeReader(newW, newH)
+            val old = reader
+            reader = updated
+            existing.resize(newW, newH, resources.displayMetrics.densityDpi)
+            existing.surface = updated.surface
+            old?.setOnImageAvailableListener(null, null)
+            old?.close()
+        } catch (e: Exception) {
+            RuntimeState.disarm()
+            RuntimeState.status.value = "Capture resize failed: " + e.message
+        }
     }
 
     private fun createChannel() {
@@ -129,27 +158,6 @@ class ScreenCaptureService : Service() {
             .build()
     }
 
-    private fun showStopOverlayIfAllowed() {
-        if (!Settings.canDrawOverlays(this)) return
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = TextView(this).apply {
-            text = "■ STOP AI"
-            textSize = 14f
-            setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(android.graphics.Color.rgb(24, 94, 150))
-            setPadding(20, 14, 20, 14)
-            setOnClickListener { shutdown(); stopSelf() }
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 24; y = 100 }
-        try { wm.addView(view, params); overlay = view } catch (_: Exception) { overlay = null }
-    }
-
     private fun shutdown() {
         if (isStopping) return
         isStopping = true
@@ -157,11 +165,8 @@ class ScreenCaptureService : Service() {
         RuntimeState.disarm()
         RuntimeState.recording.value = false
         RuntimeState.status.value = "Stopped"
-        if (overlay != null) {
-            try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(overlay) }
-            catch (_: Exception) { }
-            overlay = null
-        }
+        floating?.dismiss()
+        floating = null
         try { reader?.setOnImageAvailableListener(null, null) } catch (_: Exception) { }
         virtualDisplay?.release(); virtualDisplay = null
         reader?.close(); reader = null
