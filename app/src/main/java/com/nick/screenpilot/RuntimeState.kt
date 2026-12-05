@@ -2,7 +2,7 @@ package com.nick.screenpilot
 
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** In-process observable state: no network connections or hidden services. */
+/** In-process status. Manual swipe relay only; never auto-fire on red pixels. */
 object RuntimeState {
     val status = MutableStateFlow("Stopped")
     val frames = MutableStateFlow(0L)
@@ -12,9 +12,11 @@ object RuntimeState {
     val autoArmed = MutableStateFlow(false)
     val recording = MutableStateFlow(false)
     val samples = MutableStateFlow(0)
-    @Volatile var fireX = 0.85f
-    @Volatile var fireY = 0.76f
-    @Volatile var sensitivity = 0.35f
+    val trainingCount = MutableStateFlow(0)
+    val dragLimitDp = MutableStateFlow(88f)
+    @Volatile var fireX = .85f
+    @Volatile var fireY = .72f
+    @Volatile var sensitivity = .35f
     @Volatile var exploratoryScan = false
 
     fun disarm() {
@@ -22,5 +24,4 @@ object RuntimeState {
         AgentEngine.reset()
     }
 }
-
 data class RedSignal(val x: Float, val y: Float, val signal: Float, val count: Int)

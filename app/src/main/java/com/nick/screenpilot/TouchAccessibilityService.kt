@@ -51,6 +51,39 @@ class TouchAccessibilityService : AccessibilityService() {
         }
     }
 
+
+    /** Replays a manually captured swipe after finger release; no live touch interception. */
+    fun relaySwipe(
+        x1: Float, y1: Float, x2: Float, y2: Float,
+        duration: Long, completed: (Boolean) -> Unit
+    ) {
+        handler.post {
+            if (!RuntimeState.autoArmed.value) {
+                completed(false)
+                return@post
+            }
+            val path = Path().apply {
+                moveTo(x1, y1)
+                if (kotlin.math.abs(x2 - x1) > 2f || kotlin.math.abs(y2 - y1) > 2f) {
+                    lineTo(x2, y2)
+                }
+            }
+            val gesture = GestureDescription.Builder().addStroke(
+                GestureDescription.StrokeDescription(path, 0,
+                    duration.coerceIn(65L, 450L))
+            ).build()
+            val accepted = dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    completed(true)
+                }
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    completed(false)
+                }
+            }, handler)
+            if (!accepted) completed(false)
+        }
+    }
+
     private fun dispatch(label: String, gesture: GestureDescription) {
         val ok = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {

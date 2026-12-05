@@ -1,29 +1,25 @@
-# ScreenPilot AI — Android Gameplay Research Prototype
+# ScreenPilot AI — Manual Drag Lab
 
-Experimental Kotlin/Jetpack Compose Android project for screen observation, local red-region pixel detection, user-authorized Accessibility gestures, and screenshot export.
+A Kotlin Android experiment for studying **user-performed** drag gestures, not a trained Free Fire aim bot.
 
-**This is not a trained Free Fire bot.** Red-pixel detection may mistake UI and scenery for enemies; gameplay reliability, APK compilation and device behavior are **not yet verified**. No injection, root, memory reads or anti-cheat bypass.
+## Workflow
 
-## Components
-- MediaProjection foreground capture service (consent required each session)
-- Heuristic red-region vision detector; not machine learning
-- Accessibility taps/swipes with explicit arm/disarm
-- Calibration for fire button and camera sensitivity
-- Optional on-screen STOP control and foreground STOP notification
-- Local screenshots + heuristic annotations exported as ZIP
-- Jetpack Compose dashboard
-- CI builds Android debug APK
+1. Open the app and tap **START SESSION**.
+2. Grant Accessibility (one time), overlay permission (one time), and screen sharing (each session). Android does not let apps silently grant these.
+3. Open Free Fire Training Ground. Tap the floating **SP** bubble, turn **DRAG ON**.
+4. Tap **MOVE PAD** and drag the small blue circular PAD over your in-game fire button. Tap **DONE**.
+5. Perform five manual upward drags on the PAD. The app saves the median travel as a starting cap.
+6. Additional manually performed PAD drags are bounded to the learned cap and replayed through Accessibility **after finger release**. Reset with **RELEARN**.
 
-## Build / Run
-Android Studio + Android SDK 36 + JDK 17. Sync Gradle and run `app:assembleDebug`. Or use GitHub Actions > Android Debug APK and download the artifact **after a successful workflow run**.
+## Important limitations
 
-Grant screen capture permission and enable AccessibilityService manually. Observe mode comes first. STOP ALL disarms and stops capture.
+- **Not live touch-stop:** Android does not let third-party apps directly read and clamp an ongoing touch received by Free Fire. The overlay must capture the finger movement, hide, then dispatch a new gesture upon release. This adds latency and may be blocked.
+- **Not enemy/head recognition:** A fixed swipe distance cannot guarantee a headshot. Target movement, HUD layout, sensitivity, weapon, ping and camera position alter the result.
+- **Not self-learning sensitivity:** The first five samples only estimate your manual thumb travel. The app does not know whether any of them hit an enemy, and it does not read Free Fire's sensitivity values.
+- Automatic aiming and firing from red pixels is disabled. The previously implemented heuristic red detector remains for observation/debugging only.
+- Third-party gameplay automation may violate Garena policies even without injecting code. Do not use this prototype on an account you cannot afford to lose.
+- This app needs device testing. A successful CI build validates compilation, not game performance.
 
-## Limitations
-- No trained enemy model, movement strategy, data-derived policy, or guaranteed win rate.
-- Cannot capture raw touch input from other applications through standard MediaProjection.
-- Some Android versions or games may block gestures. External gameplay automation may violate game rules even with a guest account.
-- Data collection is not the same thing as training an AI.
-- Do not turn on recording with confidential content visible; files are saved locally until shared.
+## Build
 
-MIT license.
+Use Android Studio with JDK 17/SDK 36, or GitHub Actions > Android Debug APK.

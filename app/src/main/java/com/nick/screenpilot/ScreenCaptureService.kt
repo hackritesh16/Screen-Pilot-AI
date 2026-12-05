@@ -61,6 +61,7 @@ class ScreenCaptureService : Service() {
                     if (active && width > 0 && height > 0) {
                         val newAspect = width.toFloat() / height
                         resizeCapture(width, height)
+                        floating?.onOrientationChanged()
                         if (capturedAspect > 0f && kotlin.math.abs(newAspect - capturedAspect) > 0.15f) {
                             RuntimeState.disarm()
                             RuntimeState.status.value = "Rotation detected: check HUD calibration, then arm again"
@@ -107,7 +108,7 @@ class ScreenCaptureService : Service() {
                         p.buffer, frame.width, frame.height, p.rowStride, p.pixelStride)
                     RuntimeState.frames.value += 1
                     RuntimeState.detection.value = red
-                    AgentEngine.onFrame(red)
+                    // Observation only. No automatic firing or aiming from red pixels.
                     if (RuntimeState.recording.value) TrainingRecorder.capture(this, frame, red)
                 } catch (e: Exception) {
                     RuntimeState.status.value = "Frame issue: " + e.javaClass.simpleName
