@@ -35,7 +35,10 @@ object RedRegionDetector {
         }
         if (hits < 8 || samples == 0) return null
         // Reject broad red backgrounds (e.g. a red launcher wallpaper).
-        if (hits.toFloat() / samples > .09f) return null
+        // Dense red wallpaper is not a target; a compact red patch may still
+        // occupy >9% of a small test frame, so use a high density cutoff
+        // together with the spatial-spread guard below.
+        if (hits.toFloat() / samples > .60f) return null
         if (maxX - minX > (right - left) * .55f ||
             maxY - minY > (bottom - top) * .55f) return null
         return RedSignal(
